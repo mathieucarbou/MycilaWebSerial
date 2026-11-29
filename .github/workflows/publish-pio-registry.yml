@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://json.schemastore.org/github-workflow.json
+
+name: Publish to PlatformIO
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: "Tag to publish (use 'latest' for the most recent tag)"
+        required: true
+        default: "latest"
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-tags: true
+          fetch-depth: 0
+
+      - name: Download release zip
+        env:
+          TAG_NAME: ${{ inputs.tag_name }}
+          REPOSITORY: ${{ github.repository }}
+          SERVER_URL: ${{ github.server_url }}
+        run: |
+          if [ "$TAG_NAME" = "latest" ]; then
+            TAG_NAME=$(git tag --sort=-creatordate | head -n 1)
+          fi
+          if [ -z "$TAG_NAME" ] || ! git check-ref-format "refs/tags/$TAG_NAME" || ! git show-ref --verify --quiet "refs/tags/$TAG_NAME"; then
+            echo "Error: tag not found or invalid: $TAG_NAME" >&2
+            exit 1
+          fi
+          echo "Downloading tag: $TAG_NAME"
+          TAG_PATH=$(python3 -c 'import sys; from urllib.parse import quote; print(quote(sys.argv[1], safe="/"))' "$TAG_NAME")
+          curl --fail --location --retry 3 --globoff -o project.zip "$SERVER_URL/$REPOSITORY/archive/refs/tags/$TAG_PATH.zip"
+
+      - name: Cache PlatformIO
+        uses: actions/cache@v6
+        with:
+          key: ${{ runner.os }}-pio
+          path: |
+            ~/.cache/pip
+            ~/.platformio
+
+      - name: Python
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+
+      - name: Install PlatformIO CLI
+        run: |
+          python -m pip install --upgrade pip
+          pip install --upgrade platformio
+
+      - name: Publish to PlatformIO
+        run: pio pkg publish --no-interactive project.zip
+        env:
+          PLATFORMIO_AUTH_TOKEN: ${{ secrets.PLATFORMIO_AUTH_TOKEN }}
