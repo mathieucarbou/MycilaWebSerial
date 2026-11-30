@@ -33,7 +33,7 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Create pull request
-        uses: peter-evans/create-pull-request@v7
+        uses: peter-evans/create-pull-request@v8
         with:
           token: ${{ secrets.VERSION_BUMP_TOKEN || github.token }}
           branch: version-bump/${{ steps.version.outputs.version }}
